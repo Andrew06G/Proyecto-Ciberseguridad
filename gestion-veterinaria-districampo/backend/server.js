@@ -94,7 +94,7 @@ app.get('/test', (req, res) => {
 });
 
 // Iniciar servidor
-const PORT = process.env.PORT || 3001;
+const PORT = process.env.PORT || 3000; //probar con un puerto disponible o diferente
 app.listen(PORT, () => {
   console.log(`Servidor corriendo en http://localhost:${PORT}`);
   console.log('Rutas disponibles:');
