@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mis Análisis</title>
+  <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body style="background-color: #b3b3b3;">
+  <!-- Barra de navegación -->
+  <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+    <a class="navbar-brand" href="#">
+      
+    </a>
+    <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="navbarNav">
+      <ul class="navbar-nav ml-auto">
+        <li class="nav-item"><a class="nav-link" href="/dashboard">Home</a></li>
+        <li class="nav-item"><a class="nav-link" href="/animals">Registro de Animales</a></li>
+        <li class="nav-item"><a class="nav-link" href="/animal-info">Información de Animales</a></li>
+        <li class="nav-item"><a class="nav-link" href="/solicitar-analisis">Solicitar Análisis</a></li>
+        <li class="nav-item"><a class="nav-link active" href="/mis-analisis">Mis Análisis</a></li>
+        <li class="nav-item"><a class="nav-link" href="#" onclick="logout()">Cerrar Sesión</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <div class="container mt-5">
+    <h2 class="text-center">Mis Análisis Clínicos</h2>
+    <p class="text-center">Aquí puedes ver todos los análisis de tus animales</p>
+
+    <!-- Filtros -->
+    <div class="row mb-4">
+      <div class="col-md-4">
+        <label for="filterAnimal">Filtrar por Animal:</label>
+        <select id="filterAnimal" class="form-control">
+          <option value="">Todos los animales</option>
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label for="filterEstado">Filtrar por Estado:</label>
+        <select id="filterEstado" class="form-control">
+          <option value="">Todos los estados</option>
+          <option value="Pendiente">Pendiente</option>
+          <option value="En Proceso">En Proceso</option>
+          <option value="Finalizado">Finalizado</option>
+          <option value="Completado">Completado</option>
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label for="filterFecha">Filtrar por Fecha:</label>
+        <input type="date" id="filterFecha" class="form-control">
+      </div>
+    </div>
+
+    <!-- Tabla de análisis -->
+    <div class="table-responsive">
+      <table id="analisisTable" class="table table-striped table-bordered">
+        <thead class="thead-dark">
+          <tr>
+            <th>ID Muestra</th>
+            <th>Animal</th>
+            <th>Tipo de Análisis</th>
+            <th>Resultado</th>
+            <th>Fecha de Emisión</th>
+            <th>Estado</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="analisisTableBody">
+          <!-- Los análisis se cargarán aquí dinámicamente -->
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Mensaje cuando no hay análisis -->
+    <div id="noAnalisisMessage" class="text-center mt-4" style="display: none;">
+      <h4>No tienes análisis registrados</h4>
+      <p>Ve a <a href="/solicitar-analisis">Solicitar Análisis</a> para crear tu primer análisis.</p>
+    </div>
+  </div>
+
+  <!-- Incluir el sistema de gestión de sesión -->
+  <script src="../assets/js/session.js"></script>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // Verificar autenticación usando el sistema de sesión
+      if (!sessionManager.requireAuth()) {
+        return;
+      }
+
+      // Cargar análisis del usuario
+      cargarAnalisis();
+      
+      // Configurar filtros
+      configurarFiltros();
+    });
+
+    // Función para cargar todos los análisis del usuario
+    async function cargarAnalisis() {
+      try {
+        const response = await sessionManager.authenticatedFetch('/api/analyses');
+        
+        if (response && response.ok) {
+          const analisis = await response.json();
+          mostrarAnalisis(analisis);
+          llenarFiltros(analisis);
+        } else if (!response) {
+          // La función authenticatedFetch ya maneja la redirección
+          return;
+        } else {
+          console.error('Error al cargar análisis');
+        }
+      } catch (error) {
+        console.error('Error al cargar análisis:', error);
+      }
+    }
+
+    // Función para mostrar los análisis en la tabla
+    function mostrarAnalisis(analisis) {
+      const tableBody = document.getElementById('analisisTableBody');
+      const noAnalisisMessage = document.getElementById('noAnalisisMessage');
+
+      if (analisis.length === 0) {
+        tableBody.innerHTML = '';
+        noAnalisisMessage.style.display = 'block';
+        return;
+      }
+
+      noAnalisisMessage.style.display = 'none';
+      
+      tableBody.innerHTML = analisis.map(analisis => `
+        <tr>
+          <td>${analisis.id_muestra}</td>
+          <td>${analisis.nombre_animal}</td>
+          <td>${analisis.nombre_analisis}</td>
+          <td>${analisis.resultado}</td>
+          <td>${formatearFecha(analisis.fecha_emision)}</td>
+          <td>
+            <span class="badge badge-${getEstadoBadge(analisis.nombre_estado)}">
+              ${analisis.nombre_estado}
+            </span>
+          </td>
+          <td>
+            <button class="btn btn-success btn-sm" onclick="generarPDF(${analisis.id_muestra}, this)">
+              📄 Visualizar PDF
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    // Función para llenar los filtros con datos únicos
+    function llenarFiltros(analisis) {
+      const filterAnimal = document.getElementById('filterAnimal');
+      const filterEstado = document.getElementById('filterEstado');
+      const animales = [...new Set(analisis.map(a => a.nombre_animal))];
+      const estados = [...new Set(analisis.map(a => a.nombre_estado))];
+      
+      // Limpiar opciones existentes del filtro de estado
+      filterEstado.innerHTML = '<option value="">Todos los estados</option>';
+      
+      // Agregar estados únicos encontrados en los datos
+      estados.forEach(estado => {
+        const option = document.createElement('option');
+        option.value = estado;
+        option.textContent = estado;
+        filterEstado.appendChild(option);
+      });
+      
+      // Mostrar en consola los estados disponibles para depuración
+      console.log('Estados disponibles en los datos:', estados);
+      
+      // Llenar filtro de animales
+      animales.forEach(animal => {
+        const option = document.createElement('option');
+        option.value = animal;
+        option.textContent = animal;
+        filterAnimal.appendChild(option);
+      });
+    }
+
+    // Función para configurar los filtros
+    function configurarFiltros() {
+      const filterAnimal = document.getElementById('filterAnimal');
+      const filterEstado = document.getElementById('filterEstado');
+      const filterFecha = document.getElementById('filterFecha');
+
+      [filterAnimal, filterEstado, filterFecha].forEach(filter => {
+        filter.addEventListener('change', aplicarFiltros);
+      });
+    }
+
+    // Función para aplicar filtros
+    async function aplicarFiltros() {
+      const filterAnimal = document.getElementById('filterAnimal').value;
+      const filterEstado = document.getElementById('filterEstado').value;
+      const filterFecha = document.getElementById('filterFecha').value;
+
+      console.log('Aplicando filtros:', { filterAnimal, filterEstado, filterFecha });
+
+      try {
+        const response = await sessionManager.authenticatedFetch('/api/analyses');
+        
+        if (response && response.ok) {
+          let analisis = await response.json();
+          console.log('📊 Total de análisis antes de filtrar:', analisis.length);
+          
+          // Aplicar filtros
+          if (filterAnimal) {
+            analisis = analisis.filter(a => a.nombre_animal === filterAnimal);
+            console.log('Filtrado por animal:', filterAnimal, 'Resultado:', analisis.length);
+          }
+          
+          if (filterEstado) {
+            analisis = analisis.filter(a => a.nombre_estado === filterEstado);
+            console.log('Filtrado por estado:', filterEstado, 'Resultado:', analisis.length);
+          }
+          
+          if (filterFecha) {
+            analisis = analisis.filter(a => a.fecha_emision.startsWith(filterFecha));
+            console.log('Filtrado por fecha:', filterFecha, 'Resultado:', analisis.length);
+          }
+          
+          console.log('Análisis después de aplicar filtros:', analisis.length);
+          mostrarAnalisis(analisis);
+        }
+      } catch (error) {
+        console.error('Error al aplicar filtros:', error);
+      }
+    }
+
+    // Función para formatear fecha
+    function formatearFecha(fecha) {
+      return new Date(fecha).toLocaleDateString('es-ES');
+    }
+
+    // Función para obtener el color del badge según el estado
+    function getEstadoBadge(estado) {
+      switch (estado) {
+        case 'Pendiente': return 'warning';
+        case 'En Proceso': return 'info';
+        case 'Completado': return 'success';
+        default: return 'secondary';
+      }
+    }
+
+
+    // Función para generar PDF
+    async function generarPDF(idMuestra, buttonElement) {
+      try {
+        // Mostrar indicador de carga
+        const button = buttonElement || document.querySelector(`button[onclick*="${idMuestra}"]`);
+        const originalText = button.innerHTML;
+        button.innerHTML = '⏳ Generando...';
+        button.disabled = true;
+        
+        // Agregar timestamp para evitar caché
+        const timestamp = new Date().getTime();
+        const url = `/api/analyses/${idMuestra}/pdf?t=${timestamp}`;
+        console.log('Solicitando PDF desde:', url);
+        
+        const response = await sessionManager.authenticatedFetch(url);
+        
+        console.log('Respuesta recibida:', {
+          status: response.status,
+          statusText: response.statusText,
+          headers: Object.fromEntries(response.headers.entries())
+        });
+        
+        if (response && response.ok) {
+          console.log('Respuesta exitosa, obteniendo blob...');
+          // Obtener el blob del PDF
+          const blob = await response.blob();
+          console.log('Blob obtenido:', {
+            size: blob.size,
+            type: blob.type
+          });
+          
+          // Crear URL temporal para abrir en nueva ventana
+          const url = window.URL.createObjectURL(blob);
+          
+          // Abrir PDF en nueva ventana
+          const newWindow = window.open(url, '_blank');
+          
+          // Si no se pudo abrir (popup bloqueado), crear enlace de descarga
+          if (!newWindow) {
+            console.log('Popup bloqueado, creando enlace de descarga...');
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `analisis_${idMuestra}.pdf`;
+            a.style.display = 'none';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+          }
+          
+          // Limpiar URL después de un tiempo
+          setTimeout(() => {
+            window.URL.revokeObjectURL(url);
+          }, 1000);
+          
+          // Mostrar mensaje de éxito
+          showNotification('PDF generado y descargado exitosamente', 'success');
+        } else if (!response) {
+          console.log('No se recibió respuesta del servidor');
+          return;
+        } else {
+          console.error('Error al generar PDF:', {
+            status: response.status,
+            statusText: response.statusText,
+            url: url
+          });
+          
+          try {
+            const errorData = await response.json();
+            console.error('Detalles del error:', errorData);
+            showNotification(`Error: ${errorData.message || response.statusText}`, 'error');
+          } catch (e) {
+            console.error('No se pudo parsear el error:', e);
+            showNotification(`Error ${response.status}: ${response.statusText}`, 'error');
+          }
+        }
+      } catch (error) {
+        console.error('Error al generar PDF:', error);
+        showNotification('Error al generar el PDF', 'error');
+      } finally {
+        // Restaurar botón
+        const button = buttonElement || document.querySelector(`button[onclick*="${idMuestra}"]`);
+        button.innerHTML = '📄 Descargar PDF';
+        button.disabled = false;
+      }
+    }
+
+    // Función para mostrar notificaciones
+    function showNotification(message, type = 'info') {
+      // Crear elemento de notificación
+      const notification = document.createElement('div');
+      notification.className = `alert alert-${type === 'error' ? 'danger' : type} alert-dismissible fade show`;
+      notification.style.position = 'fixed';
+      notification.style.top = '20px';
+      notification.style.right = '20px';
+      notification.style.zIndex = '9999';
+      notification.style.minWidth = '300px';
+      
+      notification.innerHTML = `
+        ${message}
+        <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+          <span aria-hidden="true">&times;</span>
+        </button>
+      `;
+      
+      document.body.appendChild(notification);
+      
+      // Auto-remover después de 5 segundos
+      setTimeout(() => {
+        if (notification.parentNode) {
+          notification.parentNode.removeChild(notification);
+        }
+      }, 5000);
+    }
+  </script>
+
+  <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.5.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html> 
